@@ -45,6 +45,31 @@ int main(int argc, char **argv) {
         CHECK(profileArgument(@[@"--user-data-dir=/a"]) == nil);
         CHECK(profileArgument(@[]) == nil);
 
+        CHECK(normalBraveArguments(@[@"Brave Browser"]));
+        CHECK(normalBraveArguments(@[@"Brave Browser", @"https://example.org/"]));
+        CHECK(!normalBraveArguments(nil));
+        CHECK(!normalBraveArguments(@[]));
+        CHECK(!normalBraveArguments(@[@"Brave Browser", @"--user-data-dir=/a"]));
+        CHECK(!normalBraveArguments(@[@"Brave Browser", @"--user-data-dir", @"/a"]));
+        CHECK(!normalBraveArguments(@[@"Brave Browser", @"--user-data-dir="]));
+        CHECK(!normalBraveArguments(@[@"Brave Browser", @"--user-data-dir"]));
+        CHECK(!normalBraveArguments(@[@"Brave Browser", @"-user-data-dir=/a"]));
+
+        // Native brands must match all application identity fields; never widen B matching.
+        CHECK(nativeApplicationIdentity(1, @"com.brave.Browser", @"Brave Browser", @"/Applications/Brave Browser.app") == ProfileOwnershipOwned);
+        CHECK(nativeApplicationIdentity(2, @"com.google.Chrome", @"Google Chrome", @"/Applications/Google Chrome.app") == ProfileOwnershipOwned);
+        CHECK(nativeApplicationIdentity(3, @"com.microsoft.edgemac", @"Microsoft Edge", @"/Applications/Microsoft Edge.app") == ProfileOwnershipOwned);
+        CHECK(nativeApplicationIdentity(2, @"com.brave.Browser", @"Brave Browser", @"/Applications/Brave Browser.app") == ProfileOwnershipNone);
+        CHECK(nativeApplicationIdentity(2, @"com.google.Chrome", @"Google Chrome", @"/tmp/Google Chrome.app") == ProfileOwnershipNone);
+        CHECK(nativeApplicationIdentity(3, @"com.microsoft.edgemac", nil, @"/Applications/Microsoft Edge.app") == ProfileOwnershipUnknown);
+        CHECK(nativeApplicationIdentity(9, @"com.google.Chrome", @"Google Chrome", @"/Applications/Google Chrome.app") == ProfileOwnershipUnknown);
+
+        for (int brand = 1; brand <= 3; brand++) {
+            id running = decodeResponse(rf_native_running(profile.fileSystemRepresentation, brand))[@"running"];
+            CHECK(CFGetTypeID((__bridge CFTypeRef)running) == CFBooleanGetTypeID());
+            CHECK([running isEqual:@NO]);
+        }
+
         // ----- 同一目录的别名由设备/inode 识别 -----
         CHECK(owner(profile, profile) == ProfileOwnershipOwned);
         CHECK(owner([profile stringByAppendingString:@"/"], profile) == ProfileOwnershipOwned);
