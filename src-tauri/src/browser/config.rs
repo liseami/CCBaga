@@ -1,5 +1,5 @@
 // [INPUT]: 原生机器快照、独立浏览器配置和实际引擎版本。
-// [OUTPUT]: 含有效国家的机器快照、独立目标地区与 Default 资料参数；仅显式代理时增加回环正向豁免，已写明的方案默认端口仍算指定端口，保留真实设备与 TUN 默认路由。
+// [OUTPUT]: 含有效国家的机器快照、独立目标地区与 Default 资料参数；共享原装与指纹环境网络参数，显式代理增加回环正向豁免，已写明的方案默认端口仍算指定端口，保留真实设备与 TUN 默认路由。
 // [POS]: 浏览器配置真相源；路径来自宿主，输入不能变成额外命令参数。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 #[cfg(target_os = "linux")]
@@ -47,6 +47,7 @@ pub struct Config {
     pub language: String,
     pub timezone: String,
     pub native_graphics: bool,
+    pub seeded_media: bool,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -57,6 +58,7 @@ impl Default for Config {
             language: "en-US".into(),
             timezone: "America/New_York".into(),
             native_graphics: true,
+            seeded_media: false,
         }
     }
 }
@@ -201,19 +203,29 @@ pub fn arguments(
             "--disable-spoofing={}",
             if config.native_graphics {
                 "font,audio,gpu,canvas,clientrects"
+            } else if config.seeded_media {
+                "font"
             } else {
                 "font,audio,gpu"
             }
         ),
     ];
-    if !config.proxy.is_empty() {
+    args.extend(proxy_arguments(&config.proxy));
+    args.push(page.into());
+    args
+}
+
+/// Network-only flags shared by managed native and fingerprint browser profiles.
+pub fn proxy_arguments(value: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    if !value.is_empty() {
         args.push(format!(
             "--proxy-server={}",
-            config.proxy.replace("socks5h://", "socks5://")
+            value.replace("socks5h://", "socks5://")
         ));
         // 不使用 <-loopback>：它会减去隐式回环豁免，不能把带令牌的本地页面交给代理。
         args.push("--proxy-bypass-list=127.0.0.1;localhost;[::1]".into());
-        if let Ok(Some(url)) = proxy(&config.proxy) {
+        if let Ok(Some(url)) = proxy(value) {
             if url.scheme().starts_with("socks") {
                 let host = url.host_str().unwrap().trim_matches(['[', ']']);
                 args.push(format!(
@@ -222,6 +234,5 @@ pub fn arguments(
             }
         }
     }
-    args.push(page.into());
     args
 }

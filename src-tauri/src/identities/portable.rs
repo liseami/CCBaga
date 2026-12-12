@@ -132,7 +132,7 @@ impl BrowserSettings {
     }
     fn config(&self) -> Result<crate::browser::config::Config, String> {
         if self.seed == 0 || self.language.len() > 32 || self.timezone.len() > 128 || self.language.chars().chain(self.timezone.chars()).any(char::is_control) { return Err(invalid()); }
-        Ok(crate::browser::config::Config { seed: self.seed, follow_machine: self.follow_machine, language: self.language.clone(), timezone: self.timezone.clone(), native_graphics: self.native_graphics, proxy: String::new() })
+        Ok(crate::browser::config::Config { seed: self.seed, follow_machine: self.follow_machine, language: self.language.clone(), timezone: self.timezone.clone(), native_graphics: self.native_graphics, seeded_media: false, proxy: String::new() })
     }
 }
 #[derive(Serialize, Deserialize)]
