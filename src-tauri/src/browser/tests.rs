@@ -695,3 +695,50 @@ fn refreshed_context_recomputes_target_from_effective_machine_country() {
     context.update_machine(taiwan);
     assert!(context.region.is_none());
 }
+
+#[test]
+fn follow_machine_us_central_verifies_exit_country_and_locale_without_aliasing() {
+    let mut machine = machine();
+    machine.timezone = "America/Chicago".into();
+    machine.timezones = vec!["America/Chicago".into()];
+    machine.languages = vec!["en-US".into()];
+    machine.locale = "en_US".into();
+    machine.locale_country = "US".into();
+    let mut config = Config::default();
+    config.follow_machine = true;
+    config.timezone = "America/Chicago".into();
+    let region = config.region(&machine).expect("us-central region");
+    assert_eq!(region.id, "us-central");
+    assert_eq!(region.country, "US");
+    assert_eq!(region.timezone, "America/Chicago");
+    let mut report = network::Report {
+        language: "en-US".into(),
+        languages: vec!["en-US".into()],
+        timezone: "America/Chicago".into(),
+        platform: "MacIntel".into(),
+        cores: machine.cores,
+        user_agent: "fixture".into(),
+        platform_version: machine.version.clone(),
+        browser_version: "148".into(),
+        geolocation: "denied".into(),
+        error: String::new(),
+        exit: Some(network::Exit {
+            ip: "203.0.113.10".into(),
+            country: "US".into(),
+            city: "Dallas".into(),
+            timezone: "America/Chicago".into(),
+            isp: "fixture".into(),
+        }),
+    };
+    let checks = network::checks(&machine, &config, Some(&report), None, "148");
+    assert_eq!(checks[0].status, "ok");
+    assert_eq!(checks[2].status, "ok");
+    assert_eq!(checks[3].status, "ok");
+    report.exit.as_mut().unwrap().country = "CA".into();
+    assert_eq!(
+        network::checks(&machine, &config, Some(&report), None, "148")[0].status,
+        "mismatch"
+    );
+    machine.locale_country = "CA".into();
+    assert!(config.region(&machine).is_none());
+}
