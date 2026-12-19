@@ -1,6 +1,6 @@
-// [INPUT]: 用户选定的国家地区编号。
-// [OUTPUT]: 地区预设、有效区域解析与目标地区匹配；机器语言/脚本不作为国家的替代。
-// [POS]: 快捷操作的唯一地区真相源；选择地区不代表实际网络出口已改变。
+// [INPUT]: 用户选定的国家地区编号或机器有效国家与 IANA 时区。
+// [OUTPUT]: 固定 13 项首页地区预设、补充美国原生 IANA 时区匹配（不扩展首页目录、不混淆不同时区）、有效区域解析。
+// [POS]: 快捷操作与跟随机器核验的唯一地区真相源；选择地区不代表实际网络出口已改变。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 use serde::Serialize;
 #[derive(Serialize)]
@@ -118,6 +118,49 @@ const REGIONS: &[Region] = &[
         timezone: "Australia/Sydney",
     },
 ];
+// 跟随机器与 browser_align 可对齐任意美国出口时区；仅补充独立规范 IANA 时区，不扩展首页 13 项目录。
+const US_FOLLOW_MACHINE_REGIONS: &[Region] = &[
+    Region {
+        id: "us-central",
+        country: "US",
+        label: "美国 · 中部时间",
+        language: "en-US",
+        locale: "en_US",
+        timezone: "America/Chicago",
+    },
+    Region {
+        id: "us-mountain",
+        country: "US",
+        label: "美国 · 山地时间",
+        language: "en-US",
+        locale: "en_US",
+        timezone: "America/Denver",
+    },
+    Region {
+        id: "us-arizona",
+        country: "US",
+        label: "美国 · 亚利桑那",
+        language: "en-US",
+        locale: "en_US",
+        timezone: "America/Phoenix",
+    },
+    Region {
+        id: "us-alaska",
+        country: "US",
+        label: "美国 · 阿拉斯加",
+        language: "en-US",
+        locale: "en_US",
+        timezone: "America/Anchorage",
+    },
+    Region {
+        id: "us-hawaii",
+        country: "US",
+        label: "美国 · 夏威夷",
+        language: "en-US",
+        locale: "en_US",
+        timezone: "Pacific/Honolulu",
+    },
+];
 pub fn find(id: &str) -> Result<&'static Region, String> {
     REGIONS
         .iter()
@@ -193,6 +236,27 @@ mod tests {
         assert!(matching("en-US", "US/Pacific").is_none());
         assert!(matching("de", "Europe/Paris").is_none());
         assert!(matching_country("DE", "Europe/Paris").is_none());
+    }
+    #[test]
+    fn follow_machine_recognizes_additional_canonical_us_timezones() {
+        for (i, r) in US_FOLLOW_MACHINE_REGIONS.iter().enumerate() {
+            assert!(!REGIONS.iter().any(|other| other.id == r.id));
+            assert!(!US_FOLLOW_MACHINE_REGIONS[..i]
+                .iter()
+                .any(|other| other.id == r.id));
+            assert_eq!(matching_country("US", r.timezone).map(|x| x.id), Some(r.id));
+            assert_eq!(
+                matching_country("US", r.timezone).map(|x| x.timezone),
+                Some(r.timezone)
+            );
+            assert!(matching_country("CA", r.timezone).is_none());
+            assert!(find(r.id).is_err());
+        }
+        assert_eq!(
+            matching_country("US", "America/Chicago").map(|r| r.id),
+            Some("us-central")
+        );
+        assert!(matching_country("US", "US/Pacific").is_none());
     }
 }
 
@@ -271,9 +335,11 @@ pub fn locale_country(locale: &str) -> Option<String> {
 }
 
 /// Follow the machine's effective country and timezone, independently of language/script.
+/// Recognizes the 13-item catalog plus canonical US IANA zones supported by machine alignment.
 /// A conflicting/unsupported country or timezone is still unverified.
 pub fn matching_country(country: &str, timezone: &str) -> Option<&'static Region> {
     REGIONS
         .iter()
+        .chain(US_FOLLOW_MACHINE_REGIONS.iter())
         .find(|r| r.country == country && r.timezone == timezone)
 }
